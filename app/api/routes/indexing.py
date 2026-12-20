@@ -10,12 +10,23 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.routes.auth import get_current_user
 from app.core.database import get_db
+from app.core.utils import validate_groq_key
 from app.models.database import Course, File, User
 from app.rag.vector_store import EduflowVectorStore
 from app.workflows.indexing_workflow import run_indexing
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
+
+
+def _require_valid_groq_key(api_key: str) -> None:
+    try:
+        validate_groq_key(api_key)
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(exc),
+        )
 
 
 # ── Response Models ──────────────────────────────────────────────
@@ -61,6 +72,8 @@ async def start_indexing(
 
     Requires the user's Groq API key in the X-Groq-Api-Key header.
     """
+    _require_valid_groq_key(x_groq_api_key)
+
     # Verify file exists and belongs to user
     result = await db.execute(
         select(File).where(File.id == file_id, File.user_id == user.id)
@@ -76,6 +89,12 @@ async def start_indexing(
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="File already indexed. Delete first to re-index.",
+        )
+
+    if file_record.processing_status == "processing":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="File is already being indexed.",
         )
 
     has_local_copy = bool(
@@ -138,6 +157,8 @@ async def start_course_indexing(
 
     Queues each file as a separate background workflow.
     """
+    _require_valid_groq_key(x_groq_api_key)
+
     # Verify course belongs to user
     course_result = await db.execute(
         select(Course).where(Course.id == course_id, Course.user_id == user.id)
@@ -295,7 +316,7 @@ async def delete_from_index(
 
     # Remove from vector store
     try:
-        vector_store = EduflowVectorStore(user_id=user.id)
+        vector_store = await asyncio.to_thread(EduflowVectorStore, user.id)
         await asyncio.to_thread(vector_store.delete_by_file, file_id)
     except Exception as e:
         logger.warning(f"Vector store deletion failed (may not exist): {e}")
@@ -308,6 +329,9 @@ async def delete_from_index(
     file_record.detected_type = None
     file_record.processed_at = None
     await db.flush()
+
+    from app.rag.retriever import invalidate_retriever_cache
+    invalidate_retriever_cache(user.id, file_record.course_id)
 
     return {
         "message": f"File '{file_record.drive_name}' removed from index",
@@ -357,13 +381,13 @@ async def delete_course_from_index(
         )
 
     # Remove each file's chunks from the vector store
-    vector_store = EduflowVectorStore(user_id=user.id)
+    vector_store = await asyncio.to_thread(EduflowVectorStore, user.id)
     deleted_ids = []
     failed_ids = []
 
     for file_record in indexed_files:
         try:
-            vector_store.delete_by_file(file_id=file_record.id)
+            await asyncio.to_thread(vector_store.delete_by_file, file_record.id)
         except Exception as e:
             logger.warning(
                 f"Vector store deletion failed for file {file_record.id}: {e}"

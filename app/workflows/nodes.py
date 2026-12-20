@@ -14,6 +14,7 @@ Nodes:
   update_db_node → Updates the File record in the database with results
 """
 
+import asyncio
 import logging
 import os
 from datetime import datetime, timezone
@@ -21,17 +22,16 @@ from typing import Any, Dict
 
 from sqlalchemy import select, update
 
-from app.core.config import settings
-from app.core.utils import detect_file_type
 from app.core.database import AsyncSessionLocal
-from app.core.security import decrypt_token
-from app.models.database import File, User
+from app.core.utils import detect_file_type
+from app.models.database import File
 from app.processing.document_processor import process_document
 from app.processing.image_processor import process_image
 from app.processing.pdf_processor import process_pdf
 from app.processing.semantic_merger import SemanticMerger
 from app.rag.vector_store import EduflowVectorStore
 from app.services.file_service import FileService
+from app.services.google_auth import GoogleAuthService
 from app.workflows.states import IndexingState
 
 logger = logging.getLogger(__name__)
@@ -49,7 +49,7 @@ async def download_node(state: IndexingState) -> Dict[str, Any]:
     """
     logger.info(f"[download] Starting for file_id={state['file_id']}")
 
-    # Short txn 1: Read file info 
+    # Short txn 1: Read file info and obtain valid Google credentials
     async with AsyncSessionLocal() as db:
         result = await db.execute(
             select(File).where(File.id == state["file_id"])
@@ -63,51 +63,41 @@ async def download_node(state: IndexingState) -> Dict[str, Any]:
         local_path_existing = file_record.local_path
         drive_id = file_record.drive_id
 
-        # Get user credentials while session is open
-        user_result = await db.execute(
-            select(User).where(User.id == state["user_id"])
-        )
-        user = user_result.scalar_one_or_none()
-        if not user:
-            return {"status": "failed", "error": f"User {state['user_id']} not found in DB"}
-        encrypted_access = user.encrypted_access_token
-        encrypted_refresh = user.encrypted_refresh_token
+        # Check if already downloaded
+        if local_path_existing and os.path.exists(local_path_existing):
+            logger.info(f"[download] Using existing local file: {local_path_existing}")
+            return {
+                "file_path": local_path_existing,
+                "file_name": file_name,
+                "mime_type": mime_type,
+                "status": "downloading",
+            }
+
+        if not drive_id:
+            return {
+                "status": "failed",
+                "error": (
+                    "No drive_id on file record and local file is unavailable. "
+                    "Re-upload this file or sync it again from Classroom."
+                ),
+            }
+
+        # get_valid_credentials refreshes expired access tokens automatically.
+        try:
+            creds = await GoogleAuthService().get_valid_credentials(
+                db, state["user_id"]
+            )
+        except Exception as e:
+            return {
+                "status": "failed",
+                "error": f"Failed to obtain Google credentials: {str(e)}",
+            }
+
+        # Persist any refreshed token before the session closes.
+        await db.commit()
     # Transaction closed 
 
-    # Check if already downloaded
-    if local_path_existing and os.path.exists(local_path_existing):
-        logger.info(f"[download] Using existing local file: {local_path_existing}")
-        return {
-            "file_path": local_path_existing,
-            "file_name": file_name,
-            "mime_type": mime_type,
-            "status": "downloading",
-        }
-
-    if not encrypted_access:
-        return {"status": "failed", "error": "User credentials not found"}
-    if not drive_id:
-        return {
-            "status": "failed",
-            "error": (
-                "No drive_id on file record and local file is unavailable. "
-                "Re-upload this file or sync it again from Classroom."
-            ),
-        }
-
     # Heavy I/O: Download (NO transaction open) 
-    from google.oauth2.credentials import Credentials
-
-    access_token = decrypt_token(encrypted_access)
-    refresh_token = decrypt_token(encrypted_refresh) if encrypted_refresh else None
-    creds = Credentials(
-        token=access_token,
-        refresh_token=refresh_token,
-        token_uri="https://oauth2.googleapis.com/token",
-        client_id=settings.GOOGLE_CLIENT_ID,
-        client_secret=settings.GOOGLE_CLIENT_SECRET,
-    )
-
     file_service = FileService(credentials=creds)
     try:
         local_path, file_size, file_hash = await file_service.download_file(
@@ -276,9 +266,13 @@ async def embed_node(state: IndexingState) -> Dict[str, Any]:
     user_id = state["user_id"]
 
     try:
-        import asyncio
-        vector_store = EduflowVectorStore(user_id=user_id)
-        ids = await asyncio.to_thread(vector_store.add_documents, chunks)
+        def _replace_documents():
+            vector_store = EduflowVectorStore(user_id=user_id)
+            # Remove stale chunks first so retries and re-indexing stay idempotent.
+            vector_store.delete_by_file(state["file_id"])
+            return vector_store.add_documents(chunks)
+
+        ids = await asyncio.to_thread(_replace_documents)
 
         logger.info(f"[embed] Embedded {len(ids)} chunks for user={user_id}")
         return {

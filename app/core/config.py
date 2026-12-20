@@ -1,6 +1,24 @@
 from typing import List, Optional
+from urllib.parse import parse_qsl, quote, urlencode, urlsplit, urlunsplit
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+def is_local_database_url(url: str) -> bool:
+    """Return True when the database URL points at a local Postgres host."""
+    host = (urlsplit(url).hostname or "").lower()
+    return host in {"localhost", "127.0.0.1", "::1"}
+
+
+def _add_query_params(url: str, defaults: dict[str, str]) -> str:
+    """Merge query parameters without overwriting values already in the URL."""
+    parts = urlsplit(url)
+    params = dict(parse_qsl(parts.query, keep_blank_values=True))
+    for key, value in defaults.items():
+        params.setdefault(key, value)
+    query = urlencode(params, quote_via=quote)
+    return urlunsplit(parts._replace(query=query))
+
 
 class Settings(BaseSettings):
     PROJECT_NAME: str = "Eduflow Backend"
@@ -84,9 +102,10 @@ class Settings(BaseSettings):
         Format: postgresql+psycopg://...
         """
         url = self.DATABASE_URL.replace("+asyncpg", "+psycopg")
-        # Append sslmode for Supabase TLS
-        sep = "&" if "?" in url else "?"
-        return url + sep + "sslmode=require"
+        if is_local_database_url(url):
+            return url
+        # Append sslmode for hosted Postgres (e.g. Supabase TLS)
+        return _add_query_params(url, {"sslmode": "require"})
 
     @property
     def PG_CONNINFO(self) -> str:
@@ -97,8 +116,10 @@ class Settings(BaseSettings):
         Format: postgresql://... (no +psycopg dialect prefix)
         """
         url = self.DATABASE_URL.replace("+asyncpg", "")
-        sep = "&" if "?" in url else "?"
-        return url + sep + "sslmode=require&options=-c%20statement_timeout%3D180000"
+        defaults = {"options": "-c statement_timeout=180000"}
+        if not is_local_database_url(url):
+            defaults["sslmode"] = "require"
+        return _add_query_params(url, defaults)
 
     model_config = SettingsConfigDict(
         env_file=".env", case_sensitive=True, extra="ignore"

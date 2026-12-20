@@ -12,17 +12,26 @@ from typing import AsyncGenerator
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine, async_sessionmaker
 from sqlalchemy.orm import declarative_base
 
-from app.core.config import settings
+from app.core.config import is_local_database_url, settings
 
-# ── SSL context for Supabase ─────────────────────────────────────────
-# Supabase requires TLS but uses its own CA (not in Python's default trust
-# store). asyncpg raises SSLCertVerificationError without these two lines.
-# The connection is still fully encrypted — only CA verification is skipped.
-# To enable full verify-full mode: download prod-ca-2021.crt from the
-# Supabase dashboard and pass cafile= to ssl.create_default_context().
-_ssl_context = ssl.create_default_context()
-_ssl_context.check_hostname = False
-_ssl_context.verify_mode = ssl.CERT_NONE
+_connect_args: dict = {
+    "command_timeout": 180,                    # asyncpg client-side timeout (3 min)
+    "server_settings": {
+        "statement_timeout": "180000",          # 3 min server-side (Supabase default is low)
+    },
+}
+
+if not is_local_database_url(settings.DATABASE_URL):
+    # ── SSL context for hosted Postgres (e.g. Supabase) ──────────────
+    # Supabase requires TLS but uses its own CA (not in Python's default trust
+    # store). asyncpg raises SSLCertVerificationError without these two lines.
+    # The connection is still fully encrypted — only CA verification is skipped.
+    # To enable full verify-full mode: download prod-ca-2021.crt from the
+    # Supabase dashboard and pass cafile= to ssl.create_default_context().
+    _ssl_context = ssl.create_default_context()
+    _ssl_context.check_hostname = False
+    _ssl_context.verify_mode = ssl.CERT_NONE
+    _connect_args["ssl"] = _ssl_context
 
 engine = create_async_engine(
     settings.DATABASE_URL,
@@ -31,13 +40,7 @@ engine = create_async_engine(
     pool_size=8,
     max_overflow=12,
     pool_recycle=300,
-    connect_args={
-        "ssl": _ssl_context,                       # Supabase: TLS required
-        "command_timeout": 180,                    # asyncpg client-side timeout (3 min)
-        "server_settings": {
-            "statement_timeout": "180000",          # 3 min server-side (Supabase default is low)
-        },
-    },
+    connect_args=_connect_args,
 )
 
 AsyncSessionLocal = async_sessionmaker(

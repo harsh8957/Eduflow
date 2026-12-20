@@ -56,10 +56,13 @@ def clear_session(session_id: str) -> bool:
     This is the built-in API that performs the same 3-table DELETE
     (checkpoints, checkpoint_blobs, checkpoint_writes) in a single call.
 
-    Returns True if the operation succeeded (thread existed or not).
+    Returns True if the thread existed and was deleted, False otherwise.
     """
     try:
         checkpointer = _get_checkpointer()
+        config = {"configurable": {"thread_id": session_id}}
+        if checkpointer.get_tuple(config) is None:
+            return False
         checkpointer.delete_thread(session_id)
         logger.info(f"Cleared session via delete_thread: {session_id}")
         return True

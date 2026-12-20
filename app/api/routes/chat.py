@@ -181,7 +181,7 @@ async def chat_query(
         logger.error(f"Chat query failed: {e}", exc_info=True)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Query failed: {str(e)}",
+            detail="Query failed. Please try again.",
         )
 
 
@@ -260,7 +260,7 @@ async def chat_history(
     Returns all human/AI message pairs stored in memory
     for the given session.
     """
-    if not session_id.startswith(user.id):
+    if not session_id.startswith(f"{user.id}_"):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="You can only access your own sessions.",
@@ -285,7 +285,7 @@ async def delete_session(
 
     Frees memory and resets the chat context for the session.
     """
-    if not session_id.startswith(user.id):
+    if not session_id.startswith(f"{user.id}_"):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="You can only delete your own sessions.",

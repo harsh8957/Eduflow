@@ -1,3 +1,4 @@
+import logging
 import uuid
 from datetime import datetime, timezone
 from typing import List, Optional
@@ -14,6 +15,7 @@ from app.services.classroom_service import ClassroomService
 from app.services.file_service import FileService
 from app.models.database import User, Course, File
 
+logger = logging.getLogger(__name__)
 router = APIRouter()
 auth_service = GoogleAuthService()
 
@@ -121,10 +123,11 @@ async def sync_courses_from_classroom(
     
     except ClassroomAPIError as e:
         raise to_http_exception(e)
-    except Exception as e:
+    except Exception:
+        logger.exception("Failed to sync courses for user %s", user.id)
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
-            detail=f"Failed to sync courses: {str(e)}"
+            detail="Failed to sync courses",
         )
 
 
@@ -192,8 +195,6 @@ async def _sync_course_files_background(user_id: str, course_id: str, classroom_
     """
     Background task to sync course files.
     """
-    import logging
-    logger = logging.getLogger(__name__)
     from app.core.database import AsyncSessionLocal
     
     async with AsyncSessionLocal() as db:

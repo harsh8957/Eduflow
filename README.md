@@ -1,6 +1,6 @@
 
 <div align="center">
-  <h1>🌌 Eduverse — AI Tutoring Platform</h1>
+  <h1>🌌 Eduflow — AI Tutoring Platform</h1>
   <p><em>Multi-modal, stateful tutoring backend (LangGraph + FastAPI + Groq).</em></p>
 
   <p>
@@ -13,19 +13,19 @@
 
 ---
 
-**Short summary:** Eduverse is a production-oriented backend that ingests and indexes multi-modal educational content (video, audio, documents, images), performs hybrid retrieval, and powers a stateful tutoring agent. It focuses on reliability (connection pooling, retries, summarization), cost-conscious inference usage, and predictable scaling for real-world deployments.
+**Short summary:** Eduflow is a production-oriented backend that ingests and indexes multi-modal educational content (video, audio, documents, images), performs hybrid retrieval, and powers a stateful tutoring agent. It focuses on reliability (connection pooling, retries, summarization), cost-conscious inference usage, and predictable scaling for real-world deployments.
 
 **Repository**
 
-- Backend: https://github.com/Surendra-vishnoi/Eduverse
-- Frontend: https://github.com/Surendra-vishnoi/frontend_eduverse
+- Backend: https://github.com/Surendra-vishnoi/Eduflow
+- Frontend: https://github.com/Surendra-vishnoi/frontend_eduflow
 
 **Live Deployment**
 
-- Frontend (Vercel): https://frontend-eduverse.vercel.app/
-- Backend API (Render): https://eduverse-4x8o.onrender.com
-- API Docs (Swagger): https://eduverse-4x8o.onrender.com/docs
-- Health Check: https://eduverse-4x8o.onrender.com/health
+- Frontend (Vercel): https://frontend-eduflow.vercel.app/
+- Backend API (Render): https://eduflow-4x8o.onrender.com
+- API Docs (Swagger): https://eduflow-4x8o.onrender.com/docs
+- Health Check: https://eduflow-4x8o.onrender.com/health
 
 **Audience:** developers, SREs, and data scientists who will deploy, extend, or integrate the tutor backend.
 
@@ -41,7 +41,7 @@
 1. Clone and open the backend folder:
 
 ```bash
-git clone https://github.com/Surendra-vishnoi/Eduverse.git
+git clone https://github.com/Surendra-vishnoi/Eduflow.git
 cd backend
 ```
 
@@ -112,7 +112,7 @@ See standard contribution flow — fork, branch, PR. Run tests and linting local
 
 ## References & Further Reading
 
-- See [EDUVERSE_COMPLETE_PROJECT_GUIDE.md](EDUVERSE_COMPLETE_PROJECT_GUIDE.md) and [EDUVERSE_ADVANCED_GUIDE.md](EDUVERSE_ADVANCED_GUIDE.md) for deeper architecture notes and operational guidance.
+- See [EDUFLOW_COMPLETE_PROJECT_GUIDE.md](EDUFLOW_COMPLETE_PROJECT_GUIDE.md) and [EDUFLOW_ADVANCED_GUIDE.md](EDUFLOW_ADVANCED_GUIDE.md) for deeper architecture notes and operational guidance.
 
 ---
 

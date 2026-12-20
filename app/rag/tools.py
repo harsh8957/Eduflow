@@ -1,5 +1,5 @@
 """
-Agent tools for the Eduverse AI tutor.
+Agent tools for the Eduflow AI tutor.
 
 Four tools that the LangGraph ReAct agent can call:
 1. search_course_materials — RAG retrieval with relevance filtering
@@ -59,8 +59,8 @@ def _make_search_course_materials(
             retriever = build_retriever(user_id, groq_api_key, course_id)
 
             # Get course file inventory
-            from app.rag.vector_store import EduverseVectorStore
-            vs = EduverseVectorStore(user_id=user_id)
+            from app.rag.vector_store import EduflowVectorStore
+            vs = EduflowVectorStore(user_id=user_id)
             indexed_files = vs.list_indexed_files(course_id)
 
             relevant_docs = retriever.invoke(query)

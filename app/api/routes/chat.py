@@ -1,5 +1,5 @@
 """
-Chat API endpoints for Eduverse AI tutor.
+Chat API endpoints for Eduflow AI tutor.
 
 Provides five endpoints:
   POST   /chat/query              → Ask a question, get smart answer

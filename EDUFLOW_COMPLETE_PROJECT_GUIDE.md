@@ -1,4 +1,4 @@
-# Eduverse: Complete Project Deep Dive & Interview Guide
+# Eduflow: Complete Project Deep Dive & Interview Guide
 
 ---
 
@@ -20,8 +20,8 @@
 
 # PROJECT OVERVIEW
 
-## What Is Eduverse?
-Eduverse is a production-ready AI tutoring backend that turns classroom materials into an interactive study assistant. Students upload or sync course files, then ask questions and receive citation-backed answers from their own learning materials.
+## What Is Eduflow?
+Eduflow is a production-ready AI tutoring backend that turns classroom materials into an interactive study assistant. Students upload or sync course files, then ask questions and receive citation-backed answers from their own learning materials.
 
 ## Why Built This Way?
 - **Problem**: Students have fragmented course materials; revision is slow and unstructured.
@@ -197,7 +197,7 @@ A: Yes. Could add per-user request counters, token bucket, or IP-based limits. C
 **File**: `app/main.py`
 
 ```python
-app = FastAPI(title="Eduverse Backend")
+app = FastAPI(title="Eduflow Backend")
 
 # Routers mounted with prefixes
 app.include_router(auth.router, prefix="/auth")         # OAuth + refresh
@@ -554,7 +554,7 @@ A: file_name, course_id, page_number (if PDF), source_id (file_id), context_befo
 
 ```python
 async def embed_node(state: IndexingState) -> Dict[str, Any]:
-    vector_store = EduverseVectorStore(user_id=state["user_id"])
+    vector_store = EduflowVectorStore(user_id=state["user_id"])
     ids = await asyncio.to_thread(vector_store.add_documents, state["chunks"])
     return {"chunk_count": len(ids), "status": "embedding"}
 ```
@@ -763,7 +763,7 @@ After: [<summary>, msg40, msg41, msg42]
 ## System Prompt
 
 ```python
-AGENT_SYSTEM_PROMPT = """You are Eduverse, an encouraging AI tutor helping students learn from their course materials.
+AGENT_SYSTEM_PROMPT = """You are Eduflow, an encouraging AI tutor helping students learn from their course materials.
 
 RULES:
 1. For ANY course question (specific or broad like 'what does this course cover?'): 
@@ -1185,7 +1185,7 @@ A: Directly. Poor retrieval → poor context → wrong answer. Good retrieval �
 **Collection Name**: `user_{user_id}`
 
 ```python
-class EduverseVectorStore:
+class EduflowVectorStore:
     def __init__(self, user_id: str):
         self.user_id = user_id
         self.collection_name = f"user_{user_id}"
@@ -1355,7 +1355,7 @@ def search_course_materials(query: str) -> str:
 @tool
 def search_course_materials(query: str) -> str:
     retriever = build_retriever(user_id, groq_api_key, course_id)
-    vs = EduverseVectorStore(user_id=user_id)
+    vs = EduflowVectorStore(user_id=user_id)
     indexed_files = vs.list_indexed_files(course_id)
     
     # Show file inventory

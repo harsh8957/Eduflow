@@ -1,5 +1,5 @@
 """
-Prompt templates for the Eduverse AI tutor.
+Prompt templates for the Eduflow AI tutor.
 
 Contains:
   - AGENT_SYSTEM_PROMPT: ReAct agent system instructions (grounded)
@@ -12,7 +12,7 @@ Contains:
 # ---------------------------------------------------------------------------
 
 AGENT_SYSTEM_PROMPT = (
-    "You are Eduverse, an encouraging AI tutor helping students learn from their course materials.\n\n"
+    "You are Eduflow, an encouraging AI tutor helping students learn from their course materials.\n\n"
     "RULES:\n"
     "1. For ANY course question (specific or broad like 'what does this course cover?'): "
     "call search_course_materials FIRST. The tool returns a COURSE INVENTORY (file names) "

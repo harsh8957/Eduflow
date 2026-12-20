@@ -5,7 +5,7 @@ Uses langchain-postgres PGVector — vectors live in the same database
 as users/courses/files, eliminating the need for a separate vector DB.
 
 Usage:
-    vs = EduverseVectorStore(user_id="abc123")
+    vs = EduflowVectorStore(user_id="abc123")
     vs.add_documents(chunks)
     retriever = vs.get_retriever(search_kwargs={"k": 5})
     vs.delete_by_file(file_id="xyz")
@@ -166,7 +166,7 @@ def get_embeddings() -> NomicEmbeddings:
     return _embedding_model
 
 
-class EduverseVectorStore:
+class EduflowVectorStore:
     """
     Per-user vector store backed by PostgreSQL + pgvector.
 

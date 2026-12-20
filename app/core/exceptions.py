@@ -1,15 +1,15 @@
 from fastapi import HTTPException, status
 
 
-class EduverseException(Exception):
-    """Base exception for all Eduverse errors."""
+class EduflowException(Exception):
+    """Base exception for all Eduflow errors."""
     
     def __init__(self, message: str, details: dict = None):
         self.message = message
         self.details = details or {}
         super().__init__(self.message)
 
-class AuthenticationError(EduverseException):
+class AuthenticationError(EduflowException):
     """Raised when authentication fails."""
     status_code = status.HTTP_401_UNAUTHORIZED
 
@@ -25,19 +25,19 @@ class InvalidTokenError(AuthenticationError):
     """Raised when JWT token is invalid."""
     pass
 
-class AuthorizationError(EduverseException):
+class AuthorizationError(EduflowException):
     """Raised when user lacks permission."""
     status_code = status.HTTP_403_FORBIDDEN
 
-class ResourceNotFoundError(EduverseException):
+class ResourceNotFoundError(EduflowException):
     """Raised when a resource doesn't exist."""
     status_code = status.HTTP_404_NOT_FOUND
 
-class ResourceAlreadyExistsError(EduverseException):
+class ResourceAlreadyExistsError(EduflowException):
     """Raised when trying to create a duplicate resource."""
     status_code = status.HTTP_409_CONFLICT
 
-class GoogleAPIError(EduverseException):
+class GoogleAPIError(EduflowException):
     """Raised when Google API call fails."""
     status_code = status.HTTP_502_BAD_GATEWAY
 
@@ -53,7 +53,7 @@ class DriveAPIError(GoogleAPIError):
     """Raised when Drive API call fails."""
     pass
 
-class ProcessingError(EduverseException):
+class ProcessingError(EduflowException):
     """Raised when file processing fails."""
     status_code = status.HTTP_500_INTERNAL_SERVER_ERROR
 
@@ -65,11 +65,11 @@ class FileDownloadError(ProcessingError):
     """Raised when file download fails."""
     pass
 
-class ValidationError(EduverseException):
+class ValidationError(EduflowException):
     """Raised when validation fails."""
     status_code = status.HTTP_422_UNPROCESSABLE_CONTENT
 
-def to_http_exception(error: EduverseException) -> HTTPException:
+def to_http_exception(error: EduflowException) -> HTTPException:
     """Convert a domain exception to FastAPI HTTPException."""
     return HTTPException(
         status_code=error.status_code,

@@ -1,5 +1,5 @@
 """
-Shared utility functions for Eduverse.
+Shared utility functions for Eduflow.
 
 Provides:
   - detect_file_type(mime_type, file_name)  → normalized file type

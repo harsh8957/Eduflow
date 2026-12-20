@@ -1,4 +1,4 @@
-# Eduverse: Advanced Technical Deep Dive & Edge Cases
+# Eduflow: Advanced Technical Deep Dive & Edge Cases
 
 ## Table of Contents
 1. [Advanced Retrieval Techniques](#advanced-retrieval-techniques)

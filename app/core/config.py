@@ -3,7 +3,7 @@ from typing import List, Optional
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class Settings(BaseSettings):
-    PROJECT_NAME: str = "Eduverse Backend"
+    PROJECT_NAME: str = "Eduflow Backend"
     API_V1_STR: str = "/api/v1"
     DEBUG: bool = False
     
@@ -23,18 +23,18 @@ class Settings(BaseSettings):
     REFRESH_TOKEN_EXPIRE_DAYS: int = 30
 
     AUTH_COOKIE_ENABLED: bool = True
-    AUTH_COOKIE_ACCESS_NAME: str = "eduverse_access_token"
-    AUTH_COOKIE_REFRESH_NAME: str = "eduverse_refresh_token"
+    AUTH_COOKIE_ACCESS_NAME: str = "eduflow_access_token"
+    AUTH_COOKIE_REFRESH_NAME: str = "eduflow_refresh_token"
     AUTH_COOKIE_DOMAIN: Optional[str] = None
     AUTH_COOKIE_PATH: str = "/"
     AUTH_COOKIE_SECURE: Optional[bool] = None
     AUTH_COOKIE_SAMESITE: str = "lax"
 
     CSRF_PROTECTION_ENABLED: bool = True
-    CSRF_COOKIE_NAME: str = "eduverse_csrf_token"
+    CSRF_COOKIE_NAME: str = "eduflow_csrf_token"
     CSRF_HEADER_NAME: str = "X-CSRF-Token"
     
-    DATABASE_URL: str = "postgresql+asyncpg://postgres:password@localhost:5432/eduverse"
+    DATABASE_URL: str = "postgresql+asyncpg://postgres:password@localhost:5432/eduflow"
     
     UPLOAD_DIR: str = "./uploads"
     

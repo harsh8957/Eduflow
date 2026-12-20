@@ -30,7 +30,7 @@ from app.processing.document_processor import process_document
 from app.processing.image_processor import process_image
 from app.processing.pdf_processor import process_pdf
 from app.processing.semantic_merger import SemanticMerger
-from app.rag.vector_store import EduverseVectorStore
+from app.rag.vector_store import EduflowVectorStore
 from app.services.file_service import FileService
 from app.workflows.states import IndexingState
 
@@ -266,7 +266,7 @@ async def embed_node(state: IndexingState) -> Dict[str, Any]:
     """
     Embed chunks into the user's pgvector store.
 
-    Uses Nomic API embeddings via EduverseVectorStore.
+    Uses Nomic API embeddings via EduflowVectorStore.
     Per-user collection: user_{user_id}
     """
     chunks = state.get("chunks", [])
@@ -277,7 +277,7 @@ async def embed_node(state: IndexingState) -> Dict[str, Any]:
 
     try:
         import asyncio
-        vector_store = EduverseVectorStore(user_id=user_id)
+        vector_store = EduflowVectorStore(user_id=user_id)
         ids = await asyncio.to_thread(vector_store.add_documents, chunks)
 
         logger.info(f"[embed] Embedded {len(ids)} chunks for user={user_id}")

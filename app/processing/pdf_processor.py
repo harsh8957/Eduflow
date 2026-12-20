@@ -64,7 +64,7 @@ def _build_loader(
 
 
 def _enrich_metadata(doc: Document, file_name: str, course_id: Optional[str], source_id: Optional[str]) -> Document:
-    """Add Eduverse schema fields to PyMuPDFLoader's metadata."""
+    """Add Eduflow schema fields to PyMuPDFLoader's metadata."""
     content = doc.page_content
     has_visual = "[VISUAL]" in content or "![" in content
 

@@ -52,7 +52,7 @@ app = create_application()
 
 @app.get("/")
 def root():
-    return {"message": "Welcome to Eduverse Backend"}
+    return {"message": "Welcome to Eduflow Backend"}
 
 
 @app.get("/health")
@@ -61,5 +61,5 @@ def health_check():
     return {
         "status": "healthy",
         "version": "1.1.0",
-        "service": "eduverse-ai-tutor",
+        "service": "eduflow-ai-tutor",
     }

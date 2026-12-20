@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.routes.auth import get_current_user
 from app.core.database import get_db
 from app.models.database import Course, File, User
-from app.rag.vector_store import EduverseVectorStore
+from app.rag.vector_store import EduflowVectorStore
 from app.workflows.indexing_workflow import run_indexing
 
 logger = logging.getLogger(__name__)
@@ -295,7 +295,7 @@ async def delete_from_index(
 
     # Remove from vector store
     try:
-        vector_store = EduverseVectorStore(user_id=user.id)
+        vector_store = EduflowVectorStore(user_id=user.id)
         await asyncio.to_thread(vector_store.delete_by_file, file_id)
     except Exception as e:
         logger.warning(f"Vector store deletion failed (may not exist): {e}")
@@ -357,7 +357,7 @@ async def delete_course_from_index(
         )
 
     # Remove each file's chunks from the vector store
-    vector_store = EduverseVectorStore(user_id=user.id)
+    vector_store = EduflowVectorStore(user_id=user.id)
     deleted_ids = []
     failed_ids = []
 

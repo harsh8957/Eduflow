@@ -1,5 +1,5 @@
 """
-LangGraph agent for the Eduverse AI tutor.
+LangGraph agent for the Eduflow AI tutor.
 
 Uses the new ``langchain.agents.create_agent`` API (LangGraph ≥ 1.0) with
 built-in middleware for:

@@ -1,5 +1,5 @@
 """
-Hybrid retrieval pipeline for Eduverse RAG.
+Hybrid retrieval pipeline for Eduflow RAG.
 
 Pipeline: Query Rewrite → [PG Full-Text Search (keyword) + MMR (semantic)] → RRF Merge → FlashRank Rerank
 
@@ -21,7 +21,7 @@ from langchain_core.documents import Document
 
 from app.core.config import settings
 from app.core.utils import create_groq_client
-from app.rag.vector_store import EduverseVectorStore
+from app.rag.vector_store import EduflowVectorStore
 
 logger = logging.getLogger(__name__)
 
@@ -119,7 +119,7 @@ class HybridRetriever:
     def __init__(
         self,
         vector_retriever,
-        vector_store: EduverseVectorStore,
+        vector_store: EduflowVectorStore,
         reranker: Optional[FlashrankRerank],
         groq_api_key: str,
         course_id: Optional[str] = None,
@@ -286,7 +286,7 @@ def _build_pipeline(
     course_id: Optional[str] = None,
 ) -> HybridRetriever:
     """Internal: construct the full hybrid retrieval pipeline."""
-    vs = EduverseVectorStore(user_id=user_id)
+    vs = EduflowVectorStore(user_id=user_id)
     info = vs.collection_info()
 
     if info["count"] == 0:

@@ -1,5 +1,5 @@
 """
-Session utilities for the Eduverse AI tutor.
+Session utilities for the Eduflow AI tutor.
 
 The agent stores conversation state in PostgresSaver checkpoint tables.
 This module provides helper functions to list and clear sessions,

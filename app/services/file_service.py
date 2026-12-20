@@ -1,10 +1,7 @@
 import asyncio
-import os
 import hashlib
-import io
 import uuid
 from pathlib import Path
-from typing import Optional
 
 from googleapiclient.discovery import build
 from googleapiclient.http import MediaIoBaseDownload
@@ -12,7 +9,7 @@ from google.oauth2.credentials import Credentials
 
 from app.core.config import settings
 from app.core.exceptions import DriveAPIError, ProcessingError
-from app.core.utils import detect_file_type
+from app.core.utils import detect_file_type, sanitize_filename
 
 
 class FileService:
@@ -64,7 +61,8 @@ class FileService:
         user_dir = self.storage_dir / user_id
         user_dir.mkdir(parents=True, exist_ok=True)
 
-        unique_filename = f"{uuid.uuid4()}_{file_name}"
+        safe_name = sanitize_filename(file_name, default="download")
+        unique_filename = f"{uuid.uuid4()}_{safe_name}"
         local_path = user_dir / unique_filename
 
         # Download file content directly — skip metadata pre-check
@@ -73,15 +71,17 @@ class FileService:
         request = self.drive_service.files().get_media(
             fileId=file_id, supportsAllDrives=True
         )
-        fh = io.BytesIO()
-        downloader = MediaIoBaseDownload(fh, request)
 
-        done = False
-        while not done:
-            status, done = downloader.next_chunk()
-
-        with open(local_path, 'wb') as f:
-            f.write(fh.getvalue())
+        try:
+            # Stream straight to disk instead of buffering large files in RAM.
+            with open(local_path, "wb") as f:
+                downloader = MediaIoBaseDownload(f, request)
+                done = False
+                while not done:
+                    _, done = downloader.next_chunk()
+        except Exception:
+            local_path.unlink(missing_ok=True)
+            raise
 
         file_hash = self._calculate_hash(local_path)
         file_size = local_path.stat().st_size
@@ -102,10 +102,12 @@ class FileService:
             }
         """
         try:
-            return self.drive_service.files().get(
-                fileId=file_id,
-                fields="id,name,mimeType,size,webViewLink,createdTime,modifiedTime"
-            ).execute()
+            return await asyncio.to_thread(
+                lambda: self.drive_service.files().get(
+                    fileId=file_id,
+                    fields="id,name,mimeType,size,webViewLink,createdTime,modifiedTime",
+                ).execute()
+            )
         except Exception as e:
             raise DriveAPIError(f"Failed to get metadata for {file_id}: {str(e)}")
     

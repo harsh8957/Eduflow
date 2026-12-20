@@ -11,9 +11,19 @@ Used by: tools.py, file_service.py, nodes.py, chat.py, files.py
 """
 
 import logging
+from pathlib import Path
 from typing import Optional
 
 logger = logging.getLogger(__name__)
+
+
+def sanitize_filename(file_name: Optional[str], default: str = "file") -> str:
+    """Return a safe base filename without directory components."""
+    raw = (file_name or "").replace("\\", "/").strip()
+    name = Path(raw).name.strip()
+    if name in {"", ".", ".."}:
+        return default
+    return name
 
 
 # ── File Type Detection ───────────────────────────────────────────

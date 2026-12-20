@@ -17,7 +17,7 @@
 
 **Repository**
 
-- Backend: https://github.com/Surendra-vishnoi/Eduflow
+- Backend: https://github.com/harsh8957/Eduflow
 - Frontend: https://github.com/Surendra-vishnoi/frontend_eduflow
 
 **Live Deployment**
@@ -41,7 +41,7 @@
 1. Clone and open the backend folder:
 
 ```bash
-git clone https://github.com/Surendra-vishnoi/Eduflow.git
+git clone https://github.com/harsh8957/Eduflow.git
 cd backend
 ```
 

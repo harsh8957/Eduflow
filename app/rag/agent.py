@@ -200,6 +200,42 @@ async def invoke_agent(
         raise
 
 
+def _normalize_content(content: object) -> str:
+    """Extract plain text from string or structured content blocks."""
+    if isinstance(content, str):
+        return content
+
+    if isinstance(content, list):
+        parts: list[str] = []
+        for block in content:
+            if isinstance(block, str):
+                parts.append(block)
+                continue
+
+            if isinstance(block, dict):
+                text = block.get("text")
+                if isinstance(text, str):
+                    parts.append(text)
+                continue
+
+            text_attr = getattr(block, "text", None)
+            if isinstance(text_attr, str):
+                parts.append(text_attr)
+
+        return "".join(parts)
+
+    if isinstance(content, dict):
+        text = content.get("text")
+        if isinstance(text, str):
+            return text
+        content_text = content.get("content")
+        if isinstance(content_text, str):
+            return content_text
+        return ""
+
+    return str(content) if content is not None else ""
+
+
 # Stream 
 
 async def stream_agent(
@@ -217,41 +253,6 @@ async def stream_agent(
 
     loop = asyncio.get_running_loop()
     queue: asyncio.Queue[tuple[str, object]] = asyncio.Queue()
-
-    def _normalize_content(content: object) -> str:
-        """Extract plain text from streaming content blocks."""
-        if isinstance(content, str):
-            return content
-
-        if isinstance(content, list):
-            parts: list[str] = []
-            for block in content:
-                if isinstance(block, str):
-                    parts.append(block)
-                    continue
-
-                if isinstance(block, dict):
-                    text = block.get("text")
-                    if isinstance(text, str):
-                        parts.append(text)
-                    continue
-
-                text_attr = getattr(block, "text", None)
-                if isinstance(text_attr, str):
-                    parts.append(text_attr)
-
-            return "".join(parts)
-
-        if isinstance(content, dict):
-            text = content.get("text")
-            if isinstance(text, str):
-                return text
-            content_text = content.get("content")
-            if isinstance(content_text, str):
-                return content_text
-            return ""
-
-        return str(content) if content is not None else ""
 
     def _stream_worker() -> None:
         """Run the synchronous LangGraph stream in one dedicated thread."""
@@ -318,8 +319,10 @@ async def stream_agent(
 # Helper
 
 def _extract_final_answer(messages: list) -> str:
-    """Extract the last AI message content (skip ToolMessages)."""
+    """Extract the last non-empty AI message text (skip ToolMessages)."""
     for msg in reversed(messages):
         if hasattr(msg, "content") and not hasattr(msg, "tool_call_id"):
-            return msg.content
+            text = _normalize_content(msg.content)
+            if text:
+                return text
     return ""

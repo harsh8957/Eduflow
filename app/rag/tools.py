@@ -10,6 +10,7 @@ Four tools that the LangGraph ReAct agent can call:
 
 import json
 import logging
+import threading
 from typing import Optional
 
 from langchain_core.tools import tool
@@ -23,21 +24,36 @@ logger = logging.getLogger(__name__)
 import time as _time
 
 _citation_cache: dict[str, tuple[list, float]] = {}  # session_id → (citations, timestamp)
+_citation_cache_lock = threading.Lock()
 _CITATION_TTL = 300  # 5 minutes
+_MAX_CITATION_CACHE_ENTRIES = 1000
 
 
-def _evict_stale_citations() -> None:
-    """Remove citation entries older than _CITATION_TTL."""
-    now = _time.time()
+def _evict_stale_citations_locked(now: float) -> None:
+    """Remove stale entries and bound cache size. Caller must hold the lock."""
     stale = [k for k, (_, ts) in _citation_cache.items() if now - ts > _CITATION_TTL]
     for k in stale:
         del _citation_cache[k]
 
+    if len(_citation_cache) > _MAX_CITATION_CACHE_ENTRIES:
+        oldest = sorted(_citation_cache.items(), key=lambda item: item[1][1])
+        overflow = len(_citation_cache) - _MAX_CITATION_CACHE_ENTRIES
+        for k, _ in oldest[:overflow]:
+            del _citation_cache[k]
+
+
+def _store_citations(cache_key: str, citations: list) -> None:
+    now = _time.time()
+    with _citation_cache_lock:
+        _evict_stale_citations_locked(now)
+        _citation_cache[cache_key] = (citations, now)
+
 
 def get_citations(session_id: str) -> list:
     """Get and clear cached citations for a session (called by chat.py)."""
-    _evict_stale_citations()
-    entry = _citation_cache.pop(session_id, None)
+    with _citation_cache_lock:
+        _evict_stale_citations_locked(_time.time())
+        entry = _citation_cache.pop(session_id, None)
     return entry[0] if entry else []
 
 
@@ -76,7 +92,7 @@ def _make_search_course_materials(
                 )
 
             if not relevant_docs:
-                _citation_cache[cache_key] = ([], _time.time())
+                _store_citations(cache_key, [])
                 return (
                     file_header +
                     "No specific content chunks matched this query. "
@@ -99,7 +115,7 @@ def _make_search_course_materials(
                 blocks.append(f"{header}\n{content[:300]}")
 
             # Store structured citations in cache
-            _citation_cache[cache_key] = ([
+            _store_citations(cache_key, [
                 {
                     "id": i,
                     "file_name": doc.metadata.get("file_name", "unknown"),
@@ -111,7 +127,7 @@ def _make_search_course_materials(
                     "content": doc.page_content[:200],
                 }
                 for i, doc in enumerate(relevant_docs, 1)
-            ], _time.time())
+            ])
 
             return file_header + "\n\n".join(blocks)
         except Exception as e:

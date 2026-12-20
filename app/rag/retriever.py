@@ -13,6 +13,7 @@ Caching: Built retrievers are cached per (user_id, course_id) with a 5-min TTL.
 """
 
 import logging
+import threading
 import time
 from typing import List, Optional
 
@@ -28,6 +29,7 @@ logger = logging.getLogger(__name__)
 # Retriever cache with TTL
 
 _retriever_cache: dict[tuple, tuple["HybridRetriever", float]] = {}
+_retriever_cache_lock = threading.Lock()
 _CACHE_TTL_SECONDS = 300
 
 
@@ -50,11 +52,12 @@ def invalidate_retriever_cache(
     user_id: str, course_id: Optional[str] = None
 ) -> None:
     """Invalidate cached retriever (call after indexing completes)."""
-    if course_id is not None:
-        _retriever_cache.pop((user_id, course_id), None)
-    else:
-        for key in [k for k in _retriever_cache if k[0] == user_id]:
-            _retriever_cache.pop(key, None)
+    with _retriever_cache_lock:
+        if course_id is not None:
+            _retriever_cache.pop((user_id, course_id), None)
+        else:
+            for key in [k for k in _retriever_cache if k[0] == user_id]:
+                _retriever_cache.pop(key, None)
     logger.info(f"Invalidated retriever cache for user={user_id}, course={course_id}")
 
 
@@ -284,14 +287,17 @@ def build_retriever(
     """Build (or retrieve from cache) the hybrid retrieval pipeline."""
     cache_key = (user_id, course_id)
 
-    if cache_key in _retriever_cache:
-        cached, cached_at = _retriever_cache[cache_key]
-        if time.time() - cached_at < _CACHE_TTL_SECONDS:
-            return cached
-        del _retriever_cache[cache_key]
+    with _retriever_cache_lock:
+        cached = _retriever_cache.get(cache_key)
+        if cached is not None:
+            cached_retriever, cached_at = cached
+            if time.time() - cached_at < _CACHE_TTL_SECONDS:
+                return cached_retriever
+            _retriever_cache.pop(cache_key, None)
 
     retriever = _build_pipeline(user_id, groq_api_key, course_id)
-    _retriever_cache[cache_key] = (retriever, time.time())
+    with _retriever_cache_lock:
+        _retriever_cache[cache_key] = (retriever, time.time())
     return retriever
 
 

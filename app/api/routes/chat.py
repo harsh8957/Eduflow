@@ -113,7 +113,7 @@ async def chat_query(
     final_api_key = x_groq_api_key or settings.GROQ_API_KEY
     try:
         validate_groq_key(final_api_key)
-    except Exception as e:
+    except ValueError:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Groq API key missing or invalid. Please configure it.")
 
     if not request.question.strip():
@@ -206,7 +206,7 @@ async def chat_query_stream(
     final_api_key = x_groq_api_key or settings.GROQ_API_KEY
     try:
         validate_groq_key(final_api_key)
-    except Exception as e:
+    except ValueError:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Groq API key missing or invalid. Please configure it.")
 
     if not request.question.strip():

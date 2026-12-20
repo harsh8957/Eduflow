@@ -42,14 +42,14 @@
 
 ```bash
 git clone https://github.com/harsh8957/Eduflow.git
-cd backend
+cd Eduflow
 ```
 
 2. Create a virtualenv and install dependencies:
 
 ```bash
 python -m venv .venv
-.venv\\Scripts\\activate   # Windows
+.venv\Scripts\activate   # Windows
 pip install -r requirements.txt
 ```
 
@@ -78,7 +78,7 @@ Why these choices:
 
 - Database: Supabase or managed PostgreSQL (enable pgvector extension if using vector search). Configure connection pooling at the app level and consider PgBouncer for heavy connection fan-out.
 - Backend: containerize and deploy on Render/Heroku/AWS ECS or a managed instance. Use an ASGI server (Uvicorn/Hypercorn) behind a load balancer.
-- Frontend: host on Vercel or Netlify. Keep the API URL and cookie/security settings aligned with CORS and session management.
+- Frontend: host on Vercel or Netlify. Keep the API URL and cookie/security settings aligned with CORS and session management. For a separate Vercel frontend repo calling this Render backend cross-site, set `AUTH_COOKIE_SECURE=true`, `AUTH_COOKIE_SAMESITE=none`, `FRONTEND_URL` and `BACKEND_CORS_ORIGINS` to the Vercel origin.
 
 Example: Docker + Compose (production-ready patterns)
 
@@ -87,14 +87,14 @@ Example: Docker + Compose (production-ready patterns)
 ## Configuration & Tuning
 
 - Connection pools:
-  - `app/core/database.py` (async): tune `pool_size` and `max_overflow` to match expected concurrency and DB capacity.
+  - `app/core/database.py` (async): tune `pool_size` and `max_overflow` to match expected concurrency and DB capacity. TLS is automatically enabled for hosted Postgres hosts and skipped for localhost.
   - `app/rag/agent.py` (psycopg_pool): `min_size`, `max_size`, and keepalive settings are present to handle Supabase timeouts — adjust `max_size` for your concurrency profile.
 - Rate limits & retries: `ModelRetryMiddleware` and `ModelCallLimitMiddleware` are in place; reduce LLM temperature and summarization thresholds to optimize usage costs.
 
 ## Testing & CI
 
-- Unit tests: Located under `app/tests/` (if present). Run with `pytest`.
-- Static checks: use `black`/`ruff`/`isort` in CI. Add a workflow file to run tests on PRs.
+- Unit tests live under `tests/`. Run them with `pytest`.
+- Static checks: run `ruff check .`. CI (`.github/workflows/ci.yml`) runs both on every push and pull request.
 
 ## Security
 
@@ -104,6 +104,7 @@ Example: Docker + Compose (production-ready patterns)
 ## Troubleshooting
 
 - Connection closed errors: increase pool sizes or enable periodic health checks; verify cloud DB idle timeout and adjust keepalive.
+- Startup fails on login with `FERNET_KEY is missing or invalid`: generate a key with `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"` and set it in `.env` / your host's environment.
 - Slow ingestion: check FFmpeg availability and CPU/IO; consider batching frame extraction and async workers.
 
 ## Contributing

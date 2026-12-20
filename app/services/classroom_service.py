@@ -1,12 +1,12 @@
 import asyncio
 import hashlib
-from typing import List, Optional
+from typing import List
 from google.oauth2.credentials import Credentials
 from googleapiclient.discovery import build
 from googleapiclient.errors import HttpError
 import backoff
 
-from app.core.exceptions import ClassroomAPIError, DriveAPIError
+from app.core.exceptions import ClassroomAPIError
 
 
 def _is_non_retryable_http_error(error: HttpError) -> bool:

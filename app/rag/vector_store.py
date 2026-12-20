@@ -31,6 +31,35 @@ _vector_index_bootstrap_done = False
 _vector_index_bootstrap_lock = Lock()
 
 
+def _positive_int(value: object, name: str) -> int:
+    if isinstance(value, bool):
+        raise ValueError(f"{name} must be a positive integer")
+    try:
+        parsed = int(value)
+    except (TypeError, ValueError) as exc:
+        raise ValueError(f"{name} must be a positive integer") from exc
+    if parsed <= 0:
+        raise ValueError(f"{name} must be a positive integer")
+    return parsed
+
+
+def _build_hnsw_index_ddl(m: int, ef_construction: int) -> str:
+    """Build HNSW index DDL with validated integer options.
+
+    Postgres utility statements cannot take bind parameters in WITH options,
+    so validated integers are formatted directly into the statement.
+    """
+    m_value = _positive_int(m, "PGVECTOR_HNSW_M")
+    ef_value = _positive_int(ef_construction, "PGVECTOR_HNSW_EF_CONSTRUCTION")
+    return (
+        "CREATE INDEX CONCURRENTLY IF NOT EXISTS "
+        "idx_langchain_pg_embedding_hnsw_cosine "
+        "ON langchain_pg_embedding USING hnsw "
+        "(embedding vector_cosine_ops) "
+        f"WITH (m = {m_value}, ef_construction = {ef_value})"
+    )
+
+
 def _ensure_vector_dimension_and_indexes() -> None:
     """
     Best-effort pgvector performance bootstrap.
@@ -123,20 +152,12 @@ def _ensure_vector_dimension_and_indexes() -> None:
 
         if settings.PGVECTOR_ENABLE_HNSW:
             try:
+                ddl = _build_hnsw_index_ddl(
+                    settings.PGVECTOR_HNSW_M,
+                    settings.PGVECTOR_HNSW_EF_CONSTRUCTION,
+                )
                 with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as conn:
-                    conn.execute(
-                        text(
-                            "CREATE INDEX CONCURRENTLY IF NOT EXISTS "
-                            "idx_langchain_pg_embedding_hnsw_cosine "
-                            "ON langchain_pg_embedding USING hnsw "
-                            "(embedding vector_cosine_ops) "
-                            "WITH (m = :m, ef_construction = :ef_construction)"
-                        ),
-                        {
-                            "m": settings.PGVECTOR_HNSW_M,
-                            "ef_construction": settings.PGVECTOR_HNSW_EF_CONSTRUCTION,
-                        },
-                    )
+                    conn.execute(text(ddl))
                 logger.info("Ensured HNSW cosine index on langchain_pg_embedding.embedding")
             except Exception as e:
                 logger.warning(

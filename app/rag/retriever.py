@@ -99,6 +99,20 @@ def _rewrite_query(query: str, groq_api_key: str) -> str:
     return query
 
 
+def _dedup_key(doc: Document) -> tuple:
+    """Build a dedup key for retrieved chunks.
+
+    Pages collapse overlapping chunks from the same page; content without a
+    page number (e.g. text documents) falls back to content so distinct chunks
+    from the same file are not discarded.
+    """
+    file_name = doc.metadata.get("file_name", "")
+    page_number = doc.metadata.get("page_number")
+    if page_number is not None:
+        return ("page", file_name, page_number)
+    return ("content", file_name, doc.page_content)
+
+
 # Hybrid Retriever 
 
 class HybridRetriever:
@@ -189,10 +203,7 @@ class HybridRetriever:
             seen = set()
             deduped = []
             for doc in expanded:
-                key = (
-                    doc.metadata.get("file_name", ""),
-                    doc.metadata.get("page_number"),
-                )
+                key = _dedup_key(doc)
                 if key not in seen:
                     seen.add(key)
                     deduped.append(doc)
@@ -217,17 +228,21 @@ class HybridRetriever:
         """
         expanded = []
         for doc in docs:
-            before = doc.metadata.pop("context_before", "") or ""
-            after = doc.metadata.pop("context_after", "") or ""
+            meta = dict(doc.metadata)
+            before = meta.pop("context_before", "") or ""
+            after = meta.pop("context_after", "") or ""
             if before or after:
                 parts = [p for p in (before, doc.page_content, after) if p]
                 expanded_content = "\n\n".join(parts)
                 expanded.append(Document(
                     page_content=expanded_content,
-                    metadata=doc.metadata,
+                    metadata=meta,
                 ))
             else:
-                expanded.append(doc)
+                expanded.append(Document(
+                    page_content=doc.page_content,
+                    metadata=meta,
+                ))
         return expanded
 
     def _rrf_merge(
@@ -291,9 +306,12 @@ def _build_pipeline(
 
     if info["count"] == 0:
         logger.warning(f"User {user_id} has an empty collection")
+        search_kwargs = {"k": 5}
+        if course_id:
+            search_kwargs["filter"] = {"course_id": course_id}
         return HybridRetriever(
             vector_retriever=vs.get_retriever(
-                search_type="mmr", search_kwargs={"k": 5}
+                search_type="mmr", search_kwargs=search_kwargs
             ),
             vector_store=vs,
             reranker=_build_reranker(),

@@ -1,4 +1,5 @@
 import asyncio
+import hashlib
 from typing import List, Optional
 from google.oauth2.credentials import Credentials
 from googleapiclient.discovery import build
@@ -6,6 +7,22 @@ from googleapiclient.errors import HttpError
 import backoff
 
 from app.core.exceptions import ClassroomAPIError, DriveAPIError
+
+
+def _is_non_retryable_http_error(error: HttpError) -> bool:
+    response = getattr(error, "resp", None)
+    return getattr(response, "status", None) in {400, 401, 403, 404}
+
+
+@backoff.on_exception(
+    backoff.expo,
+    HttpError,
+    max_tries=3,
+    giveup=_is_non_retryable_http_error,
+)
+def _execute_request(request):
+    """Execute a Google API request with retries for transient failures."""
+    return request.execute()
 
 
 class ClassroomService:
@@ -22,12 +39,6 @@ class ClassroomService:
         self.classroom_service = build('classroom', 'v1', credentials=credentials)
         self.drive_service = build('drive', 'v3', credentials=credentials)
     
-    @backoff.on_exception(
-        backoff.expo,
-        HttpError,
-        max_tries=3,
-        giveup=lambda e: e.resp.status in [400, 401, 403, 404]
-    )
     async def list_courses(self, page_size: int = 50) -> List[dict]:
         """
         List all courses for the user with pagination.
@@ -40,12 +51,11 @@ class ClassroomService:
             page_token = None
             
             while True:
-                result = await asyncio.to_thread(
-                    lambda pt=page_token: self.classroom_service.courses().list(
-                        pageSize=page_size,
-                        pageToken=pt
-                    ).execute()
+                request = self.classroom_service.courses().list(
+                    pageSize=page_size,
+                    pageToken=page_token,
                 )
+                result = await asyncio.to_thread(_execute_request, request)
                 
                 courses.extend(result.get('courses', []))
                 page_token = result.get('nextPageToken')
@@ -58,17 +68,14 @@ class ClassroomService:
         except HttpError as e:
             raise ClassroomAPIError(f"Failed to list courses: {str(e)}")
     
-    @backoff.on_exception(backoff.expo, HttpError, max_tries=3)
     async def get_course(self, course_id: str) -> dict:
         """Get detailed course information."""
         try:
-            return await asyncio.to_thread(
-                lambda: self.classroom_service.courses().get(id=course_id).execute()
-            )
+            request = self.classroom_service.courses().get(id=course_id)
+            return await asyncio.to_thread(_execute_request, request)
         except HttpError as e:
             raise ClassroomAPIError(f"Failed to get course {course_id}: {str(e)}")
     
-    @backoff.on_exception(backoff.expo, HttpError, max_tries=3)
     async def list_coursework(self, course_id: str, page_size: int = 50) -> List[dict]:
         """List all coursework (assignments) for a course."""
         try:
@@ -76,13 +83,12 @@ class ClassroomService:
             page_token = None
             
             while True:
-                result = await asyncio.to_thread(
-                    lambda pt=page_token: self.classroom_service.courses().courseWork().list(
-                        courseId=course_id,
-                        pageSize=page_size,
-                        pageToken=pt
-                    ).execute()
+                request = self.classroom_service.courses().courseWork().list(
+                    courseId=course_id,
+                    pageSize=page_size,
+                    pageToken=page_token,
                 )
+                result = await asyncio.to_thread(_execute_request, request)
                 
                 coursework.extend(result.get('courseWork', []))
                 page_token = result.get('nextPageToken')
@@ -95,7 +101,6 @@ class ClassroomService:
         except HttpError as e:
             raise ClassroomAPIError(f"Failed to list coursework for {course_id}: {str(e)}")
     
-    @backoff.on_exception(backoff.expo, HttpError, max_tries=3)
     async def list_coursework_materials(self, course_id: str, page_size: int = 50) -> List[dict]:
         """List all coursework materials for a course."""
         try:
@@ -103,13 +108,12 @@ class ClassroomService:
             page_token = None
             
             while True:
-                result = await asyncio.to_thread(
-                    lambda pt=page_token: self.classroom_service.courses().courseWorkMaterials().list(
-                        courseId=course_id,
-                        pageSize=page_size,
-                        pageToken=pt
-                    ).execute()
+                request = self.classroom_service.courses().courseWorkMaterials().list(
+                    courseId=course_id,
+                    pageSize=page_size,
+                    pageToken=page_token,
                 )
+                result = await asyncio.to_thread(_execute_request, request)
                 
                 materials.extend(result.get('courseWorkMaterial', []))
                 page_token = result.get('nextPageToken')
@@ -122,7 +126,6 @@ class ClassroomService:
         except HttpError as e:
             raise ClassroomAPIError(f"Failed to list materials for {course_id}: {str(e)}")
     
-    @backoff.on_exception(backoff.expo, HttpError, max_tries=3)
     async def list_announcements(self, course_id: str, page_size: int = 50) -> List[dict]:
         """List all announcements for a course (often contain lecture PDFs)."""
         try:
@@ -130,13 +133,12 @@ class ClassroomService:
             page_token = None
             
             while True:
-                result = await asyncio.to_thread(
-                    lambda pt=page_token: self.classroom_service.courses().announcements().list(
-                        courseId=course_id,
-                        pageSize=page_size,
-                        pageToken=pt
-                    ).execute()
+                request = self.classroom_service.courses().announcements().list(
+                    courseId=course_id,
+                    pageSize=page_size,
+                    pageToken=page_token,
                 )
+                result = await asyncio.to_thread(_execute_request, request)
                 
                 announcements.extend(result.get('announcements', []))
                 page_token = result.get('nextPageToken')
@@ -177,11 +179,13 @@ class ClassroomService:
             
             elif 'link' in material:
                 link = material['link']
+                link_url = link.get('url', '')
+                link_digest = hashlib.sha256(link_url.encode()).hexdigest()[:16]
                 files.append({
-                    "drive_id": f"link_{hash(link['url'])}",
+                    "drive_id": f"link_{link_digest}",
                     "drive_name": link.get('title', 'Link'),
                     "mime_type": "text/html",
-                    "web_view_link": link.get('url')
+                    "web_view_link": link_url or None,
                 })
         
         return files

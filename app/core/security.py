@@ -7,7 +7,27 @@ from cryptography.fernet import Fernet
 
 from app.core.config import settings
 
-fernet = Fernet(settings.FERNET_KEY.encode())
+_fernet: Optional[Fernet] = None
+
+
+def _get_fernet() -> Fernet:
+    """Lazily create the Fernet instance.
+
+    Keeps the app importable when FERNET_KEY is missing so health checks and
+    non-encryption routes can start, while failing with an actionable error
+    as soon as token encryption is required.
+    """
+    global _fernet
+    if _fernet is None:
+        try:
+            _fernet = Fernet(settings.FERNET_KEY.encode())
+        except (ValueError, TypeError, AttributeError) as exc:
+            raise RuntimeError(
+                "FERNET_KEY is missing or invalid. Generate a valid key with: "
+                "python -c \"from cryptography.fernet import Fernet; "
+                "print(Fernet.generate_key().decode())\""
+            ) from exc
+    return _fernet
 
 
 def hash_password(password: str) -> str:
@@ -110,12 +130,12 @@ def verify_token(token: str, token_type: str = "access") -> Optional[str]:
 
 def encrypt_token(token: str) -> str:
     """Encrypt a token (e.g., Google refresh token) using Fernet."""
-    return fernet.encrypt(token.encode()).decode()
+    return _get_fernet().encrypt(token.encode()).decode()
 
 
 def decrypt_token(encrypted_token: str) -> str:
     """Decrypt a token using Fernet."""
-    return fernet.decrypt(encrypted_token.encode()).decode()
+    return _get_fernet().decrypt(encrypted_token.encode()).decode()
 
 
 def create_token_pair(user_id: str) -> dict:

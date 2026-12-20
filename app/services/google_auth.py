@@ -1,6 +1,7 @@
+import asyncio
 import os
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from typing import Optional
 
 # Allow Google to return different scopes than requested
@@ -17,6 +18,24 @@ from app.core.config import settings
 from app.core.security import encrypt_token, decrypt_token
 from app.core.exceptions import GoogleAuthError, ResourceNotFoundError
 from app.models.database import User
+
+
+def _to_db_utc(value: Optional[datetime]) -> Optional[datetime]:
+    """Normalize a datetime to timezone-aware UTC for PostgreSQL."""
+    if value is None:
+        return None
+    if value.tzinfo is None:
+        return value.replace(tzinfo=timezone.utc)
+    return value.astimezone(timezone.utc)
+
+
+def _to_google_expiry(value: Optional[datetime]) -> Optional[datetime]:
+    """google-auth compares expiry against a naive UTC datetime."""
+    if value is None:
+        return None
+    if value.tzinfo is not None:
+        return value.astimezone(timezone.utc).replace(tzinfo=None)
+    return value
 
 
 class GoogleAuthService:
@@ -162,15 +181,19 @@ class GoogleAuthService:
         user = result.scalar_one_or_none()
         
         encrypted_access = encrypt_token(token_info["token"])
-        encrypted_refresh = encrypt_token(token_info["refresh_token"]) if token_info.get("refresh_token") else None
+        new_refresh_token = token_info.get("refresh_token")
+        encrypted_refresh = encrypt_token(new_refresh_token) if new_refresh_token else None
+        token_expiry = _to_db_utc(token_info.get("expiry"))
         
         if user:
             user.email = google_user_info["email"]
             user.name = google_user_info.get("name")
             user.picture = google_user_info.get("picture")
             user.encrypted_access_token = encrypted_access
-            user.encrypted_refresh_token = encrypted_refresh
-            user.token_expiry = token_info.get("expiry")
+            # Google may omit refresh_token on re-consent; keep the stored one.
+            if encrypted_refresh is not None:
+                user.encrypted_refresh_token = encrypted_refresh
+            user.token_expiry = token_expiry
             user.last_login = datetime.now(timezone.utc)
             user.updated_at = datetime.now(timezone.utc)
         else:
@@ -182,7 +205,7 @@ class GoogleAuthService:
                 picture=google_user_info.get("picture"),
                 encrypted_access_token=encrypted_access,
                 encrypted_refresh_token=encrypted_refresh,
-                token_expiry=token_info.get("expiry"),
+                token_expiry=token_expiry,
                 last_login=datetime.now(timezone.utc)
             )
             db.add(user)
@@ -225,17 +248,18 @@ class GoogleAuthService:
             token_uri="https://oauth2.googleapis.com/token",
             client_id=settings.GOOGLE_CLIENT_ID,
             client_secret=settings.GOOGLE_CLIENT_SECRET,
-            scopes=self.SCOPES
+            scopes=self.SCOPES,
+            expiry=_to_google_expiry(user.token_expiry),
         )
         
         if creds.expired and creds.refresh_token:
             try:
                 from google.auth.transport.requests import Request
-                creds.refresh(Request())
+                await asyncio.to_thread(creds.refresh, Request())
                 
                 user.encrypted_access_token = encrypt_token(creds.token)
                 if creds.expiry:
-                    user.token_expiry = creds.expiry
+                    user.token_expiry = _to_db_utc(creds.expiry)
                 # Flush the updated token to the current transaction.
                 # Do NOT commit here — the caller's get_db() dependency owns the transaction.
                 await db.flush()

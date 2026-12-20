@@ -2,6 +2,7 @@ from fastapi import APIRouter, Request, Response, Depends, HTTPException, status
 from fastapi.responses import RedirectResponse, JSONResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 from urllib.parse import urlparse
+import logging
 import secrets
 
 from app.services.google_auth import GoogleAuthService
@@ -15,6 +16,7 @@ from app.core.exceptions import (
 from app.models.database import User
 from sqlalchemy import select
 
+logger = logging.getLogger(__name__)
 router = APIRouter()
 auth_service = GoogleAuthService()
 
@@ -235,7 +237,7 @@ async def callback(
     Exchange code for tokens, create/update user, issue JWT cookies.
     """
     stored_state = request.session.get("oauth_state")
-    if not stored_state or state != stored_state:
+    if not stored_state or not secrets.compare_digest(str(state), str(stored_state)):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid state parameter"
@@ -292,10 +294,11 @@ async def callback(
     
     except GoogleAuthError as e:
         raise to_http_exception(e)
-    except Exception as e:
+    except Exception:
+        logger.exception("OAuth callback failed")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Authentication failed: {str(e)}"
+            detail="Authentication failed"
         )
 
 

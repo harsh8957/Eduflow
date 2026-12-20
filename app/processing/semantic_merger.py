@@ -26,7 +26,6 @@ All enrichment runs during *indexing*.  Zero extra latency at query time.
 """
 
 import logging
-import uuid
 from typing import List, Optional
 
 from langchain_core.documents import Document
@@ -42,11 +41,17 @@ class SemanticMerger:
 
     def __init__(
         self,
-        chunk_size: int = None,
-        chunk_overlap: int = None,
+        chunk_size: Optional[int] = None,
+        chunk_overlap: Optional[int] = None,
     ):
-        self.chunk_size = chunk_size or settings.RAG_CHUNK_SIZE
-        self.chunk_overlap = chunk_overlap or settings.RAG_CHUNK_OVERLAP
+        self.chunk_size = chunk_size if chunk_size is not None else settings.RAG_CHUNK_SIZE
+        self.chunk_overlap = (
+            chunk_overlap if chunk_overlap is not None else settings.RAG_CHUNK_OVERLAP
+        )
+        if self.chunk_size <= 0:
+            raise ValueError("chunk_size must be positive")
+        if self.chunk_overlap < 0 or self.chunk_overlap >= self.chunk_size:
+            raise ValueError("chunk_overlap must be >= 0 and smaller than chunk_size")
         self.parent_size = settings.RAG_PARENT_CHUNK_SIZE
         self.splitter = RecursiveCharacterTextSplitter(
             chunk_size=self.chunk_size,
@@ -144,10 +149,12 @@ class SemanticMerger:
         self, meta: dict, course_id: Optional[str], course_name: Optional[str]
     ) -> dict:
         """Ensure every chunk conforms to the fixed vector schema."""
+        file_name = meta.get("file_name", "unknown")
+        source_id = meta.get("source_id") or file_name
         return {
             "source_type": meta.get("source_type", "unknown"),
-            "source_id": meta.get("source_id", str(uuid.uuid4())),
-            "file_name": meta.get("file_name", "unknown"),
+            "source_id": source_id,
+            "file_name": file_name,
             "course_id": course_id or meta.get("course_id"),
             "course_name": course_name or meta.get("course_name"),
             "page_number": meta.get("page_number"),

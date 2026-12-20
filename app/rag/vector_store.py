@@ -27,6 +27,7 @@ logger = logging.getLogger(__name__)
 
 # Embedding model singleton
 _embedding_model: Optional[NomicEmbeddings] = None
+_embedding_model_lock = Lock()
 _vector_index_bootstrap_done = False
 _vector_index_bootstrap_lock = Lock()
 
@@ -175,15 +176,17 @@ def get_embeddings() -> NomicEmbeddings:
     """
     global _embedding_model
     if _embedding_model is None:
-        logger.info("Initializing NomicEmbeddings (API-based)")
-        if not settings.NOMIC_API_KEY:
-            raise ValueError("NOMIC_API_KEY is missing in environment variables.")
-        # Nomic text embeddings are 768-dimensional, fast, and high quality
-        _embedding_model = NomicEmbeddings(
-            model="nomic-embed-text-v1.5",
-            nomic_api_key=settings.NOMIC_API_KEY
-        )
-        logger.info("Nomic Embedding model loaded successfully")
+        with _embedding_model_lock:
+            if _embedding_model is None:
+                logger.info("Initializing NomicEmbeddings (API-based)")
+                if not settings.NOMIC_API_KEY:
+                    raise ValueError("NOMIC_API_KEY is missing in environment variables.")
+                # Nomic text embeddings are 768-dimensional, fast, and high quality
+                _embedding_model = NomicEmbeddings(
+                    model="nomic-embed-text-v1.5",
+                    nomic_api_key=settings.NOMIC_API_KEY
+                )
+                logger.info("Nomic Embedding model loaded successfully")
     return _embedding_model
 
 
